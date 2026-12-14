@@ -1,0 +1,191 @@
+<!--
+배포: 이 파일을 저장소의 gallery/index.html로 올리고 GitHub Pages의 배포 폴더에 포함한다.
+Pages가 루트 폴더를 배포하면 /gallery/ 경로를 쓴다.
+그 페이지 주소를 Pi의 환경변수 PB_GALLERY_URL에 넣는다. 키는 이 파일에 넣지 않는다.
+버킷 허용 파일 형식에는 image/jpeg와 application/json을 포함한다.
+로컬 확인: 이 파일을 브라우저로 열고 주소 끝에 ?demo=1을 붙인다.
+아이폰 사진 앱 저장 가능 여부는 브라우저에 따라 다르므로 실물 확인이 필요하다(추정).
+-->
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>PhotoBuddy · 내 사진</title>
+<style>
+:root { color-scheme: light; font-family: system-ui, sans-serif; color: #20322d; background: #f5f4ed; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { max-width: 520px; margin: auto; padding: 28px 20px 44px; }
+h1 { margin: 0 0 8px; font-size: 28px; }
+p { line-height: 1.6; }
+#status { min-height: 26px; color: #4c6259; }
+#strip { display: block; width: min(78%, 300px); height: auto; margin: 24px auto; box-shadow: 0 8px 28px #20322d26; }
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+figure { margin: 0; }
+.grid img { display: block; width: 100%; aspect-ratio: 4/3; object-fit: cover; border-radius: 12px; }
+figcaption { margin-top: 6px; font-size: 14px; }
+.actions { display: flex; gap: 10px; margin: 22px 0; }
+button { flex: 1; min-height: 54px; border: 0; border-radius: 14px; background: #245745; color: white; font: inherit; font-weight: 700; padding: 12px; cursor: pointer; }
+button:disabled { opacity: .5; cursor: wait; }
+a { color: #245745; text-underline-offset: 3px; }
+#downloads a { display: block; padding: 12px 0; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+<h1>오늘의 PhotoBuddy</h1>
+<p>함께 찍은 순간을 간직하세요.</p>
+<p id="status" role="status" aria-live="polite">사진을 불러오고 있어요…</p>
+<section id="gallery" hidden aria-label="내 사진">
+<img id="strip" alt="완성한 네컷 사진">
+<div class="actions"><button id="saveStrip" disabled>네컷 저장</button><button id="saveAll" disabled>전체 저장</button></div>
+<p>저장 창에서 사진 저장을 골라 주세요. 다운로드로 저장되면 파일 앱에서 확인해 주세요.</p>
+<div id="downloads" hidden aria-label="사진별 다운로드"></div>
+<h2>원본 사진</h2>
+<div id="photos" class="grid"></div>
+</section>
+</main>
+<script>
+"use strict";
+const status = document.getElementById("status");
+const gallery = document.getElementById("gallery");
+const strip = document.getElementById("strip");
+const photos = document.getElementById("photos");
+const downloads = document.getElementById("downloads");
+const saveStrip = document.getElementById("saveStrip");
+const saveAll = document.getElementById("saveAll");
+const demo = new URLSearchParams(location.search).get("demo") === "1";
+let items = [];
+let cached = [];
+let expired = false;
+function showExpired() {
+  expired = true;
+  status.textContent = "사진 기한이 지났어요";
+  saveStrip.disabled = saveAll.disabled = true;
+}
+async function checkedFetch(url) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
+  let response;
+  try {
+    response = await fetch(url, {credentials: "omit", referrerPolicy: "no-referrer", signal: controller.signal});
+    // 본문까지 받아야 느린 전송에도 시간 제한이 적용된다.
+    const blob = await response.blob();
+    if (response.ok) return new Response(blob, {status: response.status});
+  } finally {
+    clearTimeout(timer);
+  }
+  if (!response.ok) {
+    if ([400, 401, 403, 404, 410].includes(response.status)) showExpired();
+    throw new Error("사진을 불러오지 못했어요");
+  }
+  return response;
+}
+function safeURL(value) {
+  const url = new URL(value);
+  if (!["https:", "http:"].includes(url.protocol) && !(demo && url.protocol === "data:")) {
+    throw new Error("사진 주소가 올바르지 않아요");
+  }
+  return url.href;
+}
+function readEntry(value, name) {
+  return {view: safeURL(value.view), download: safeURL(value.download), name};
+}
+function demoImage(number, tall = false) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 600; canvas.height = tall ? 1800 : 450;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#fffdf7"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  const count = tall ? 4 : 1;
+  for (let i = 0; i < count; i++) {
+    const y = tall ? 20 + i * 425 : 0;
+    ctx.fillStyle = ["#c6ddd2", "#e8cebd", "#c9d9e8", "#e5d4e7"][(number + i) % 4];
+    ctx.fillRect(20, y + 10, 560, 400);
+    ctx.fillStyle = "#426454";
+    ctx.beginPath(); ctx.arc(300, y + 140, 58, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(300, y + 315, 110, 100, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.font = "28px sans-serif"; ctx.fillText(`PhotoBuddy ${number + i + 1}`, 36, y + 52);
+  }
+  return canvas.toDataURL("image/jpeg");
+}
+function demoManifest() {
+  const entry = (n, tall) => {const view = demoImage(n, tall); return {view, download: view};};
+  return {created: new Date().toISOString(), strip: entry(0, true),
+    photos: Array.from({length: 8}, (_, i) => entry(i, false))};
+}
+function fallback(selected) {
+  downloads.replaceChildren();
+  downloads.hidden = false;
+  for (const item of selected) {
+    const a = document.createElement("a");
+    a.href = item.download; a.download = item.name;
+    a.textContent = item.name === "strip.jpg" ? "네컷 내려받기" : `원본 ${items.indexOf(item)} 내려받기`;
+    a.rel = "noreferrer";
+    downloads.append(a);
+  }
+  // 여러 파일 자동 다운로드를 막는 브라우저에서도 개별 링크는 쓸 수 있다.
+  downloads.querySelectorAll("a").forEach(a => a.click());
+  status.textContent = "다운로드가 안 되면 아래 링크를 하나씩 눌러 주세요. 사진을 길게 눌러 저장할 수도 있어요.";
+}
+async function save(all) {
+  const selected = all ? items : items.slice(0, 1);
+  const files = all ? cached : cached.slice(0, 1);
+  try {
+    if (files.length === selected.length && navigator.canShare && navigator.share && navigator.canShare({files})) {
+      await navigator.share({files});
+      status.textContent = "저장 창을 닫았어요. 사진 앱이나 파일 앱을 확인해 주세요.";
+      return;
+    }
+  } catch (error) {
+    if (error.name === "AbortError") return;
+  }
+  fallback(selected);
+}
+saveStrip.addEventListener("click", () => save(false));
+saveAll.addEventListener("click", () => save(true));
+async function load() {
+  try {
+    const manifestURL = new URLSearchParams(location.hash.slice(1)).get("m");
+    if (!demo && !manifestURL) {
+      status.textContent = "로봇 화면의 QR을 다시 읽어 주세요.";
+      return;
+    }
+    const manifest = demo ? demoManifest() : await (await checkedFetch(safeURL(manifestURL))).json();
+    if (!Array.isArray(manifest.photos) || manifest.photos.length > 8) throw new Error("사진 목록 오류");
+    items = [readEntry(manifest.strip, "strip.jpg"),
+      ...manifest.photos.map((value, i) => readEntry(value, `photo_${i + 1}.jpg`))];
+    strip.onerror = showExpired;
+    strip.src = items[0].view;
+    items.slice(1).forEach((item, i) => {
+      const figure = document.createElement("figure");
+      const img = document.createElement("img");
+      img.alt = `원본 사진 ${i + 1}`; img.onerror = showExpired; img.src = item.view;
+      const caption = document.createElement("figcaption"); caption.textContent = `원본 ${i + 1}`;
+      figure.append(img, caption); photos.append(figure);
+    });
+    gallery.hidden = false;
+    status.textContent = "저장할 사진을 준비하고 있어요…";
+    // 버튼을 누르기 전에 파일을 준비해 휴대폰 공유 창을 바로 열 수 있게 한다.
+    try {
+      cached = await Promise.all(items.map(async item => {
+        const blob = await (await checkedFetch(item.view)).blob();
+        return new File([blob], item.name, {type: blob.type || "image/jpeg"});
+      }));
+    } catch (error) {
+      cached = [];
+    }
+    if (!expired) {
+      saveStrip.disabled = saveAll.disabled = false;
+      status.textContent = "사진이 준비됐어요. 기한이 지나기 전에 저장해 주세요.";
+    }
+  } catch (error) {
+    if (!expired) status.textContent = "사진을 불러오지 못했어요. 인터넷 연결을 확인하고 다시 열어 주세요.";
+  }
+}
+load();
+</script>
+</body>
+</html>
