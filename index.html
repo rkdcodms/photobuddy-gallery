@@ -24,7 +24,7 @@ p { line-height: 1.6; }
 #strip { display: block; width: min(78%, 300px); height: auto; margin: 24px auto; box-shadow: 0 8px 28px #20322d26; }
 .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 figure { margin: 0; }
-.grid img { display: block; width: 100%; aspect-ratio: 4/3; object-fit: cover; border-radius: 12px; }
+.grid img { display: block; width: 100%; height: auto; border-radius: 12px; background: #e8e6dc; }   /* 원본 비율 그대로 (자르지 않음) */
 figcaption { margin-top: 6px; font-size: 14px; }
 .actions { display: flex; gap: 10px; margin: 22px 0; }
 button { flex: 1; min-height: 54px; border: 0; border-radius: 14px; background: #245745; color: white; font: inherit; font-weight: 700; padding: 12px; cursor: pointer; }
@@ -44,7 +44,7 @@ a { color: #245745; text-underline-offset: 3px; }
 <div class="actions"><button id="saveStrip" disabled>네컷 저장</button><button id="saveAll" disabled>전체 저장</button></div>
 <p>저장 창에서 사진 저장을 골라 주세요. 다운로드로 저장되면 파일 앱에서 확인해 주세요.</p>
 <div id="downloads" hidden aria-label="사진별 다운로드"></div>
-<h2>원본 사진</h2>
+<h2>원본 사진 <small id="photoCount"></small></h2>
 <div id="photos" class="grid"></div>
 </section>
 </main>
@@ -166,6 +166,7 @@ async function load() {
       const caption = document.createElement("figcaption"); caption.textContent = `원본 ${i + 1}`;
       figure.append(img, caption); photos.append(figure);
     });
+    document.getElementById("photoCount").textContent = `${items.length - 1}장`;
     gallery.hidden = false;
     status.textContent = "저장할 사진을 준비하고 있어요…";
     // 버튼을 누르기 전에 파일을 준비해 휴대폰 공유 창을 바로 열 수 있게 한다.
